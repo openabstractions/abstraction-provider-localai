@@ -10,8 +10,8 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net/http"
 	"net/url"
-	"time"
 
 	identity "github.com/openabstractions/abstraction-identity"
 	inference "github.com/openabstractions/abstraction-inference/go"
@@ -36,9 +36,8 @@ type ListenerIdentity struct {
 // loopback endpoint without sending HTTP bytes. The caller should inspect the
 // returned PID and Program, then pass Process unchanged to Config.ExpectedProcess.
 // The native HTTP client rechecks that generation for every new connection.
-func InspectListener(base string) (ListenerIdentity, error) {
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-	defer cancel()
+// ctx is the caller's, which bounds the read.
+func InspectListener(ctx context.Context, base string) (ListenerIdentity, error) {
 	peer, err := enginehttp.InspectListener(ctx, base)
 	if err != nil {
 		return ListenerIdentity{}, fmt.Errorf("localai: read listener identity: %w", err)
@@ -75,8 +74,9 @@ type Config struct {
 // shared designated leaf. It attaches only to a listener process that meets
 // every condition of the LocalAI v4.10.0 security review and otherwise
 // returns a *RefusalError naming the unmet condition. Config cannot
-// substitute an unverified HTTP client or a remote router.
-func New(cfg Config) (*providerhost.Host, error) {
+// substitute an unverified HTTP client or a remote router. ctx, the caller's,
+// bounds the checks of the listener.
+func New(ctx context.Context, cfg Config) (*providerhost.Host, error) {
 	if cfg.Endpoint == "" || len(cfg.RuntimePrograms) == 0 {
 		return nil, errors.New("localai: native endpoint and designated runtime required")
 	}
@@ -95,7 +95,7 @@ func New(cfg Config) (*providerhost.Host, error) {
 	if len(cfg.ModelFiles) == 0 {
 		return nil, refuse(ConditionLocalModels, "no GGUF file is pinned")
 	}
-	if err := checkListener(cfg.BaseURL, cfg.ExpectedProcess); err != nil {
+	if err := checkListener(ctx, cfg.BaseURL, cfg.ExpectedProcess); err != nil {
 		return nil, err
 	}
 	u, _ := url.Parse(cfg.BaseURL)
@@ -109,7 +109,7 @@ func New(cfg Config) (*providerhost.Host, error) {
 	}
 	// The PID read above belongs to the selected generation only while that
 	// generation still holds the listener afterwards.
-	if err := checkListener(cfg.BaseURL, cfg.ExpectedProcess); err != nil {
+	if err := checkListener(ctx, cfg.BaseURL, cfg.ExpectedProcess); err != nil {
 		return nil, err
 	}
 
@@ -117,8 +117,16 @@ func New(cfg Config) (*providerhost.Host, error) {
 	if err != nil {
 		return nil, err
 	}
-	cfg.Inference.Router = router.New(router.OpenAICompatible(ProviderName, cfg.BaseURL, "/v1", cfg.Models))
-	cfg.Inference.HTTP = withAPIKey(client, cfg.APIKey)
+	host := router.OpenAICompatible(ProviderName, cfg.BaseURL, "/v1", cfg.Models)
+	cfg.Inference.Router = router.New(host)
+	keyed := withAPIKey(client, cfg.APIKey)
+	cfg.Inference.HTTP = keyed
+	cfg.Inference.LocalHTTP = func(_ context.Context, selected *router.Host) (*http.Client, error) {
+		if selected != host {
+			return nil, errors.New("localai: local engine route unavailable")
+		}
+		return keyed, nil
+	}
 	return providerhost.New(providerhost.Config{
 		Endpoint:        cfg.Endpoint,
 		RuntimePrograms: cfg.RuntimePrograms,
@@ -129,8 +137,8 @@ func New(cfg Config) (*providerhost.Host, error) {
 // attachPins is the reviewed artifact set New requires.
 var attachPins = reviewedV4100
 
-func checkListener(base string, expected identity.Process) error {
-	observed, err := InspectListener(base)
+func checkListener(ctx context.Context, base string, expected identity.Process) error {
+	observed, err := InspectListener(ctx, base)
 	if err != nil {
 		return err
 	}

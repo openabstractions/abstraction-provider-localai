@@ -26,7 +26,7 @@ launch, err := localai.LaunchRecipe(localai.LaunchPaths{
 })
 ```
 
-The recipe binds `127.0.0.1:<port>`, passes the key in `LOCALAI_API_KEY`, sets `--galleries=[]`, `--backend-galleries=[]`, `--autoload-galleries=false`, `--autoload-backend-galleries=false`, `--disable-gallery-endpoint` and `--auto-upgrade-backends=false`, and points every LocalAI path, `HOME` and the working directory inside `Dir`. Before launch, `Dir/models` holds one YAML configuration per model and its GGUF file, and `Dir/backends/cpu-llama-cpp` holds the reviewed backend. Install the backend by its pinned OCI digest, `local-ai backends install quay.io/go-skynet/local-ai-backends@sha256:9d6b85ce9a0463e715a9cff7cbf4e8327182e44203e9f926988972e340cfda74`, with `--backends-path` set to `Dir/backends`. That install writes a `metadata.json` holding exactly `name`, `installed_at`, `uri` and `digest`, the four fields the check accepts. A gallery install also records `gallery_url` and `version` (core/gallery/backends.go:428-434) and is refused.
+The recipe binds `127.0.0.1:<port>`, passes the key in `LOCALAI_API_KEY`, sets `--galleries=[]`, `--backend-galleries=[]`, `--autoload-galleries=false`, `--autoload-backend-galleries=false`, `--disable-gallery-endpoint` and `--auto-upgrade-backends=false`, and points every LocalAI path, `HOME` and the working directory inside `Dir`. Before launch, `Dir/models` holds one YAML configuration per model and its GGUF file, and `Dir/backends/cpu-llama-cpp` holds the reviewed backend. Install the backend by its pinned OCI digest, `local-ai backends install quay.io/go-skynet/local-ai-backends@sha256:9d6b85ce9a0463e715a9cff7cbf4e8327182e44203e9f926988972e340cfda74`, with `--backends-path` set to `Dir/backends`. That install writes a `metadata.json` holding exactly `name`, `installed_at`, `uri` and `digest`, the four fields the check accepts. A gallery install also records `gallery_url` and `version` and is refused.
 
 ## Attach
 
@@ -96,4 +96,4 @@ Requires Go 1.26 and the OA inference, router, and identity modules.
 
 ## Status
 
-The attach conditions follow OA's LocalAI v4.10.0 security review of 2026-10-01.
+The attach conditions follow OA's LocalAI v4.10.0 security review.

@@ -17,6 +17,7 @@ import (
 	"time"
 
 	identity "github.com/openabstractions/abstraction-identity"
+	"github.com/openabstractions/abstraction-identity/listen"
 	inference "github.com/openabstractions/abstraction-inference/go"
 	"github.com/openabstractions/abstraction-provider-kit/go/enginehttp"
 )
@@ -31,7 +32,7 @@ func baseConfig(t *testing.T) Config {
 		w.WriteHeader(http.StatusNoContent)
 	}))
 	t.Cleanup(server.Close)
-	selected, err := InspectListener(server.URL)
+	selected, err := InspectListener(context.Background(), server.URL)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -39,6 +40,11 @@ func baseConfig(t *testing.T) Config {
 	if err != nil {
 		t.Fatal(err)
 	}
+	leafDone, err := listen.UseTestRuntimeLeaf(endpoint)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(leafDone)
 	fixture := newAttachFixture(t, u.Port())
 	useFixtureProcess(t, fixture, selected.Process.PID)
 	return Config{
@@ -104,7 +110,7 @@ func TestNewRequiresExplicitLocalIdentityAndModel(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			cfg := base
 			tc.edit(&cfg)
-			if host, err := New(cfg); err == nil {
+			if host, err := New(context.Background(), cfg); err == nil {
 				_ = host.Close()
 				t.Fatal("invalid config accepted")
 			}
@@ -114,7 +120,7 @@ func TestNewRequiresExplicitLocalIdentityAndModel(t *testing.T) {
 
 func TestNewServesDesignatedLocalLeaf(t *testing.T) {
 	requireLoopbackIdentity(t)
-	host, err := New(baseConfig(t))
+	host, err := New(context.Background(), baseConfig(t))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -130,7 +136,7 @@ func TestNewRefusesAListenerThatIsNotReviewedLocalAI(t *testing.T) {
 	requireLoopbackIdentity(t)
 	cfg := baseConfig(t)
 	observeProcess, attachPins = procObserve, reviewedV4100
-	host, err := New(cfg)
+	host, err := New(context.Background(), cfg)
 	if err == nil {
 		_ = host.Close()
 		t.Fatal("test binary accepted as LocalAI")
@@ -165,7 +171,7 @@ func TestNewRefusesAnUnsafeFixtureBeforeServing(t *testing.T) {
 	view.Args = args
 	observeProcess = func(int) (processView, error) { return view, nil }
 	var refusal *RefusalError
-	if host, err := New(cfg); !errors.As(err, &refusal) || refusal.Condition != ConditionGalleriesOff {
+	if host, err := New(context.Background(), cfg); !errors.As(err, &refusal) || refusal.Condition != ConditionGalleriesOff {
 		if host != nil {
 			_ = host.Close()
 		}
@@ -180,7 +186,7 @@ func TestInspectListenerPinsTheObservedProcessGeneration(t *testing.T) {
 	}))
 	defer server.Close()
 
-	selected, err := InspectListener(server.URL)
+	selected, err := InspectListener(context.Background(), server.URL)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -265,7 +271,7 @@ func TestNewRefusesWhenLoopbackProcessProofIsUnavailable(t *testing.T) {
 			},
 		},
 	}
-	if _, err := New(cfg); !errors.Is(err, identity.ErrNoBinding) {
+	if _, err := New(context.Background(), cfg); !errors.Is(err, identity.ErrNoBinding) {
 		t.Fatalf("New error = %v, want loopback identity refusal", err)
 	}
 }
